@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trò Chơi Tư Duy: Tắt Đèn</title>
+    <style>
+        /* --- 1. PHẦN CSS (GIAO DIỆN) --- */
+        :root {
+            --bg-color: #1a1a1a;
+            --text-color: #f0f0f0;
+            --cell-off: #333;
+            --cell-on: #00ffcc; /* Màu đèn neon sáng */
+            --cell-size: 70px;
+            --gap: 10px;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        h1 {
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px var(--cell-on);
+        }
+
+        .info-panel {
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+        }
+
+        /* Khung chứa bảng game */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(5, var(--cell-size)); /* 5 cột */
+            grid-template-rows: repeat(5, var(--cell-size));    /* 5 hàng */
+            gap: var(--gap);
+            background-color: #222;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border: 2px solid #444;
+        }
+
+        /* Ô Vuông (Đèn) */
+        .cell {
+            width: 100%;
+            height: 100%;
+            background-color: var(--cell-off);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        /* Trạng thái Đèn Sáng */
+        .cell.is-on {
+            background-color: var(--cell-on);
+            box-shadow: 0 0 15px var(--cell-on), inset 0 0 10px rgba(255,255,255,0.5);
+            transform: scale(0.95);
+        }
+
+        .cell:hover {
+            border: 2px solid rgba(255,255,255,0.3);
+        }
+
+        /* Nút điều khiển */
+        .controls {
+            margin-top: 30px;
+        }
+
+        button {
+            padding: 12px 25px;
+            font-size: 1rem;
+            font-weight: bold;
+            color: var(--bg-color);
+            background-color: var(--cell-on);
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0, 255, 204, 0.3);
+            transition: transform 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(0, 255, 204, 0.5);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        /* Thông báo chiến thắng */
+        .win-message {
+            position: fixed;
+            top: 20%;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 40px;
+            border: 2px solid var(--cell-on);
+            border-radius: 15px;
+            text-align: center;
+            display: none; /* Ẩn mặc định */
+            z-index: 100;
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            from { transform: scale(0); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- --- 2. PHẦN HTML (CẤU TRÚC) --- -->
+    <h1>Tắt Đèn (Lights Out)</h1>
+    
+    <div class="info-panel">
+        <span>Số bước đi: <b id="moveCount">0</b></span>
+    </div>
+
+    <div class="grid-container" id="grid">
+        <!-- Các ô vuông sẽ được JS tạo ra tại đây -->
+    </div>
+
+    <div class="controls">
+        <button onclick="initGame()">Chơi Lại (New Game)</button>
+        <button onclick="showRules()" style="background-color: #555; color: white; margin-left: 10px;">Luật Chơi</button>
+    </div>
+
+    <!-- Thông báo thắng -->
+    <div class="win-message" id="winMsg">
+        <h2 style="color: var(--cell-on)">XUẤT SẮC! 🎉</h2>
+        <p>Bạn đã tắt hết đèn thành công.</p>
+        <button onclick="initGame()">Chơi màn mới</button>
+    </div>
+
+    <!-- --- 3. PHẦN JAVASCRIPT (LOGIC) --- -->
+    <script>
+        const ROWS = 5;
+        const COLS = 5;
+        let grid = []; // Mảng lưu trạng thái (true = sáng, false = tắt)
+        let moves = 0;
+        let isGameActive = true;
+
+        const gridElement = document.getElementById('grid');
+        const moveCountElement = document.getElementById('moveCount');
+        const winMsgElement = document.getElementById('winMsg');
+
+        // Hàm khởi tạo game
+        function initGame() {
+            // Reset trạng thái
+            grid = [];
+            moves = 0;
+            isGameActive = true;
+            moveCountElement.innerText = moves;
+            winMsgElement.style.display = 'none';
+            gridElement.innerHTML = ''; // Xóa bảng cũ
+
+            // 1. Tạo bảng dữ liệu TẮT hết (false)
+            for (let r = 0; r < ROWS; r++) {
+                let row = [];
+                for (let c = 0; c < COLS; c++) {
+                    row.push(false);
+                }
+                grid.push(row);
+            }
+
+            // 2. Tạo câu đố có thể giải được
+            // Thay vì random bừa bãi (có thể ra thế cờ không giải được),
+            // ta bắt đầu từ bảng tắt hết, rồi máy tính tự bấm ngẫu nhiên 10-20 lần.
+            // Việc giải lại chính là đảo ngược các bước đó.
+            for (let i = 0; i < 15; i++) {
+                const randR = Math.floor(Math.random() * ROWS);
+                const randC = Math.floor(Math.random() * COLS);
+                toggleLogic(randR, randC); // Máy tự đảo đèn để tạo đề bài
+            }
+            moves = 0; // Reset lại số bước sau khi tạo đề xong
+
+            // 3. Vẽ bảng ra HTML
+            renderBoard();
+        }
+
+        // Hàm vẽ bảng từ dữ liệu
+        function renderBoard() {
+            gridElement.innerHTML = ''; // Xóa cũ
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    // Nếu grid[r][c] là true thì thêm class 'is-on'
+                    if (grid[r][c]) {
+                        cell.classList.add('is-on');
+                    }
+                    
+                    // Gán sự kiện click
+                    cell.onclick = () => handleMove(r, c);
+                    
+                    gridElement.appendChild(cell);
+                }
+            }
+        }
+
+        // Xử lý khi người chơi bấm
+        function handleMove(r, c) {
+            if (!isGameActive) return;
+
+            toggleLogic(r, c); // Đảo đèn
+            moves++;
+            moveCountElement.innerText = moves;
+            
+            renderBoard(); // Vẽ lại giao diện
+            
+            // Kiểm tra thắng (sau một khoảng delay nhỏ để giao diện cập nhật kịp)
+            setTimeout(checkWin, 100);
+        }
+
+        // Logic đảo đèn (Core Game Logic)
+        function toggleLogic(r, c) {
+            // Danh sách các hướng: [Chính nó, Trên, Dưới, Trái, Phải]
+            const directions = [
+                [0, 0],  // Ô hiện tại
+                [-1, 0], // Trên
+                [1, 0],  // Dưới
+                [0, -1], // Trái
+                [0, 1]   // Phải
+            ];
+
+            for (let i = 0; i < directions.length; i++) {
+                const dr = directions[i][0];
+                const dc = directions[i][1];
+                const newR = r + dr;
+                const newC = c + dc;
+
+                // Kiểm tra xem có nằm trong bảng không
+                if (newR >= 0 && newR < ROWS && newC >= 0 && newC < COLS) {
+                    grid[newR][newC] = !grid[newR][newC]; // Đảo ngược true/false
+                }
+            }
+        }
+
+        // Kiểm tra điều kiện thắng
+        function checkWin() {
+            // Duyệt qua tất cả các ô
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (grid[r][c] === true) {
+                        return; // Nếu còn 1 đèn nào sáng thì chưa thắng
+                    }
+                }
+            }
+            
+            // Nếu chạy hết vòng lặp mà không return -> Thắng
+            isGameActive = false;
+            winMsgElement.style.display = 'block';
+        }
+
+        // Hiển thị luật chơi
+        function showRules() {
+            alert("LUẬT CHƠI:\n\n1. Bạn cần TẮT toàn bộ đèn trên bảng (chuyển hết về màu xám).\n2. Khi bấm vào 1 ô, ô đó và 4 ô xung quanh (Trên, Dưới, Trái, Phải) sẽ đổi trạng thái.\n3. Hãy tính toán thật kỹ!");
+        }
+
+        // Bắt đầu game khi tải trang
+        initGame();
+
+    </script>
+</body>
+</html>
